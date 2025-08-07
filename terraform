@@ -1,0 +1,70 @@
+provider "aws" {
+  region = var.region
+}
+
+data "aws_caller_identity" "current" {}
+
+resource "aws_rum_app_monitor" "with_xray" {
+  name   = var.monitor_name
+  domain = replace(var.app_domain, "https://", "") # RUM requires the domain only, no scheme
+
+  app_monitor_configuration {
+    allow_cookies        = true
+    enable_x_ray         = true
+    session_sample_rate  = 1.0
+    telemetries          = ["performance", "errors", "http"]
+  }
+
+  custom_events {
+    status = "ENABLED"
+  }
+
+  cw_log_enabled = false
+
+  permission_policy = jsonencode({
+    Version = "2012-10-17",
+    Statement = [
+      {
+        Effect    = "Allow",
+        Principal = "*",
+        Action    = "rum:PutRumEvents",
+        Resource  = "arn:aws:rum:${var.region}:${data.aws_caller_identity.current.account_id}:app-monitor/${var.monitor_name}",
+        Condition = {
+          StringEquals = {
+            "aws:Referer" = var.app_domain
+          }
+        }
+      }
+    ]
+  })
+
+  tags = {
+    Environment = var.environment
+  }
+}
+================================
+
+variable "region" {
+  description = "AWS region for the RUM monitor"
+  type        = string
+  default     = "us-east-1"
+}
+
+variable "monitor_name" {
+  description = "Name of the RUM App Monitor"
+  type        = string
+  default     = "my-public-rum-monitor"
+}
+
+variable "app_domain" {
+  description = "The domain name where the app is hosted"
+  type        = string
+  default     = "https://yourdomain.com"
+}
+
+variable "environment" {
+  description = "Environment tag (e.g., dev, staging, prod)"
+  type        = string
+  default     = "production"
+}
+
